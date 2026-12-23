@@ -15,9 +15,11 @@
 
 ## 下载与安装
 
-仓库 **Actions → iOS Build → 成功的运行 → Artifacts → MyClockPiP-unsigned**。
+打开 [Actions → iOS Build](https://github.com/xuxingzhong/my-clock-pip/actions/workflows/ios.yml)，选择对应的构建，在摘要或 Artifacts 中直接下载 `MyClockPiP-unsigned.ipa`。登录 GitHub 后可下载，保留 30 天。构建摘要也列出 SHA-256。用 SideStore 签名安装，详见 [INSTALL.md](INSTALL.md)。
 
-压缩包包含已编译的 `MyClockPiP-unsigned.ipa`、SHA-256 和安装说明。**未签名 IPA 需要有效签名后才能在普通 iOS 设备安装**；没有 Apple 证书时 CI 仍能构建，不会把未签名包冒充可直接安装包。详细说明见 [INSTALL.md](INSTALL.md)。
+- 推送到 `main`、提交 PR 或手动运行时，默认执行快速打包。先运行 ClockCore 测试，再生成工程、编译 Release、校验并上传未签名 IPA。构建号取自 GitHub Actions 运行编号。
+- 需要界面验证时，点 **Run workflow** 并勾选 **完整测试**。IPA 上传后才启动模拟器，额外执行渲染和 UI 测试并截图。
+- 默认使用 `macos-15-intel`。排队过久时可在手动运行页面切换构建机。两种模式均使用 SHA-256 校验的 XcodeGen 2.49.1 预编译包。
 
 最低系统：**iOS/iPadOS 16.0**。构建完全可以由 GitHub Actions 完成，使用者不必下载代码在本地编译。
 
@@ -62,7 +64,7 @@ open MyClockPiP.xcodeproj
 
 工程文件和完整图标集可重复生成；没有外部 Swift Package 依赖。Xcode 需要 iOS 16 或更新 SDK。签名团队由使用者自己的开发环境配置，勿提交证书/私钥。
 
-CI 包括纯逻辑测试、图像像素变化测试、暂停不显示旧时间、有界缓冲池、样式/倒计时分支渲染和 UI 导航测试。模拟器成功不等于实机 PiP 验收通过。
+完整测试模式包括纯逻辑测试、图像像素变化测试、暂停不显示旧时间、有界缓冲池、样式/倒计时分支渲染和 UI 导航测试。模拟器成功不等于实机 PiP 验收通过。
 
 ### 实机验收清单
 

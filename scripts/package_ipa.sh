@@ -11,6 +11,8 @@ python3 - "$STAGE/Payload/MyClockPiP.app" <<'PY'
 import pathlib, plistlib, sys
 app = pathlib.Path(sys.argv[1])
 info = plistlib.loads((app / 'Info.plist').read_bytes())
+if info.get('CFBundleDisplayName') != 'MyClockPiP':
+    sys.exit('Unexpected SideStore display name')
 exe = app / info['CFBundleExecutable']
 assert exe.is_file(), 'Missing executable'
 # Restore execute permission for every Mach-O; do not mark data/resources executable.

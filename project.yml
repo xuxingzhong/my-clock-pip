@@ -25,7 +25,9 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: 悬刻
+        CFBundleDisplayName: MyClockPiP
+        CFBundleVersion: '$(CURRENT_PROJECT_VERSION)'
+        CFBundleShortVersionString: '$(MARKETING_VERSION)'
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [audio]

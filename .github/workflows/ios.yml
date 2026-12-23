@@ -4,26 +4,45 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full_tests:
+        description: '完整测试（额外启动模拟器，运行渲染和 UI 测试并截图）'
+        type: boolean
+        default: false
+      runner:
+        description: 'macOS 构建机（排队过久时可手动切换）'
+        type: choice
+        options: [macos-15-intel, macos-26, macos-15, macos-26-intel]
+        default: macos-15-intel
 permissions:
   contents: read
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.full_tests && 'full' || 'quick' }}-${{ inputs.runner || 'macos-15-intel' }}
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 30
+    name: ${{ inputs.full_tests && '完整测试' || '快速打包' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: ${{ inputs.full_tests && 45 || 20 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Show toolchain
         run: xcodebuild -version && swift --version
       - name: Test clock and SNTP core
         run: swift test
       - name: Generate native Xcode project and app icons
         run: |
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 --connect-timeout 15 --max-time 90 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o xcodegen.zip
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip' | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          cd "$GITHUB_WORKSPACE"
           swift scripts/GenerateIcon.swift
-          xcodegen generate
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build unsigned iPhone and iPad app
         run: |
           set -o pipefail
@@ -32,27 +51,46 @@ jobs:
             -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} | tee device-build.log
           bash scripts/package_ipa.sh build-device/Build/Products/Release-iphoneos/MyClockPiP.app dist
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+          unzip -tq dist/MyClockPiP-unsigned.ipa
       - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v4
+        id: ipa
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: MyClockPiP-unsigned
-          path: dist/
+          path: dist/MyClockPiP-unsigned.ipa
+          archive: false
+          overwrite: true
           if-no-files-found: error
           retention-days: 30
+      - name: Show IPA link and checksum
+        env:
+          IPA_URL: ${{ steps.ipa.outputs.artifact-url }}
+        run: |
+          {
+            echo "### [MyClockPiP-unsigned.ipa]($IPA_URL)"
+            echo "Build $GITHUB_RUN_NUMBER · iOS 16+ · 使用 SideStore 签名安装"
+            echo
+            printf 'SHA-256: `%s`\n' "$(cut -d ' ' -f 1 dist/SHA256SUMS.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Compile app and tests before booting the simulator
+        if: inputs.full_tests
         run: |
           set -o pipefail
           xcodebuild build-for-testing -project MyClockPiP.xcodeproj -scheme MyClockPiP \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO | tee simulator-compile.log
       - name: Select an available iPhone simulator
+        if: inputs.full_tests
         id: simulator
+        timeout-minutes: 8
         run: |
           DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for a in d["devices"].values() for x in a if x.get("isAvailable") and x["name"].startswith("iPhone")))')
           echo "id=$DEVICE" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b
       - name: Run renderer and interface tests on iOS simulator
+        timeout-minutes: 15
+        if: inputs.full_tests
         run: |
           set -o pipefail
           xcodebuild test-without-building -project MyClockPiP.xcodeproj -scheme MyClockPiP \
@@ -60,6 +98,7 @@ jobs:
             -derivedDataPath build-sim -resultBundlePath TestResults.xcresult -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO | tee simulator-build.log
       - name: Capture the running app
+        if: inputs.full_tests
         run: |
           mkdir -p screenshots
           xcrun simctl status_bar '${{ steps.simulator.outputs.id }}' override --time '09:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
@@ -69,15 +108,15 @@ jobs:
           sleep 3
           xcrun simctl io '${{ steps.simulator.outputs.id }}' screenshot screenshots/home.png
       - name: Upload screenshots
-        uses: actions/upload-artifact@v4
-        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && inputs.full_tests
         with:
           name: Screenshots
           path: screenshots/
           if-no-files-found: ignore
       - name: Upload test results and diagnostics
-        uses: actions/upload-artifact@v4
-        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (inputs.full_tests || failure())
         with:
           name: Test-results
           path: |
