@@ -46,6 +46,19 @@ final class ClockModel: ObservableObject {
 private let canvas = Color(red: 0.035, green: 0.047, blue: 0.060)
 private let surface = Color(red: 0.075, green: 0.090, blue: 0.106)
 
+struct ClockModePicker: View {
+    @Binding var mode: ClockDisplayMode
+    var body: some View {
+        Picker("悬浮内容", selection: $mode) {
+            ForEach(ClockDisplayMode.allCases, id: \.self) { item in
+                Text(item.title).tag(item)
+            }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("displayMode")
+    }
+}
+
 struct ClockHome: View {
     @ObservedObject var model: ClockModel
     @Environment(\.scenePhase) private var scenePhase
@@ -58,9 +71,10 @@ struct ClockHome: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(spacing: 22) {
-                        header
+                        header.id("home")
+                        ClockModePicker(mode: $model.settings.mode)
                         preview.id("preview")
-                        targetCard
+                        if model.settings.mode != .clock { targetCard }
                         syncCard
                         appearanceCard
                         Button { showAdvanced = true } label: {
@@ -74,14 +88,15 @@ struct ClockHome: View {
                     .padding(.horizontal, 20).padding(.top, 16)
                     .frame(maxWidth: 650).frame(maxWidth: .infinity)
                 }
+                .clipped()
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     PiPButton(pip: model.pip, accent: accent) {
                         let now = model.pip.clock.reading(network: model.settings.networkTime, offsetMilliseconds: model.settings.offsetMilliseconds).epoch
-                        guard model.settings.target.timeIntervalSince1970 > now else {
+                        if model.settings.mode.requiresNewTarget(target: model.settings.target.timeIntervalSince1970, now: now) {
                             showTarget = true
                             return
                         }
-                        scroll.scrollTo("preview", anchor: .top)
+                        scroll.scrollTo(geometry.size.height >= 550 ? "home" : "preview", anchor: .top)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.pip.start() }
                     }
                 }
@@ -109,15 +124,15 @@ struct ClockHome: View {
     private var preview: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                HStack(spacing: 6) { Circle().fill(accent).frame(width: 5, height: 5); Text("剩余时间") }
+                HStack(spacing: 6) { Circle().fill(accent).frame(width: 5, height: 5); Text(model.settings.mode == .countdown ? "剩余时间" : model.settings.zoneLabel) }
                 Spacer()
-                Text("最后 10 秒高亮")
+                Text(model.settings.mode == .clock ? "HH:mm:ss.SSS" : model.settings.mode == .both ? "上方时间 · 下方倒计时" : "最后 10 秒高亮")
             }.font(.caption).foregroundStyle(.secondary)
             ClockPreview(pip: model.pip)
                 .aspectRatio(model.settings.layout.aspectRatio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(accent.opacity(0.20), lineWidth: 1))
-                .accessibilityLabel("毫秒倒计时实时预览")
+                .accessibilityLabel(model.settings.mode.title + "实时预览")
             Label("悬浮后双指捏合缩放，拖动到屏幕角落", systemImage: "hand.pinch")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -246,9 +261,9 @@ private struct PiPButton: View {
     }
     private var title: String {
         switch pip.state {
-        case .ready: return "开启悬浮倒计时"
+        case .ready: return "开启画中画"
         case .starting: return "正在准备画中画…"
-        case .active: return "关闭悬浮倒计时"
+        case .active: return "关闭画中画"
         case .stopping: return "正在关闭…"
         case .unsupported: return "此设备不支持画中画"
         }
@@ -352,13 +367,17 @@ struct HelpSheet: View {
         NavigationStack {
             List {
                 Section("三步开始") {
-                    Label("按需点“立即校时”，设定开抢时间。", systemImage: "1.circle")
-                    Label("点“开启悬浮倒计时”，等待小窗出现。", systemImage: "2.circle")
+                    Label("选择当前时间、倒计时或同时显示。按需校时或设定目标。", systemImage: "1.circle")
+                    Label("点“开启画中画”，等待小窗出现。", systemImage: "2.circle")
                     Label("切换到购物 App，双指捏合小窗缩放。", systemImage: "3.circle")
                 }
                 Section("大小与位置") {
                     Text("双指张开放大、捏合缩小；拖动到其他角落，拖向屏幕边缘可暂时隐藏。最小/最大尺寸与位置由 iOS 决定，不能像桌面窗口一样任意拉伸。")
                     Text("默认比例为 2:1。如需再收窄，选择“更窄 8:5”后重新开启。数字大小只改变字号。")
+                }
+                Section("悬浮内容") {
+                    Text("当前时间显示时、分、秒和三位毫秒，无需设置目标。同时显示时，上方为当前时间，下方为剩余时间。")
+                    Text("轻点小窗时 iOS 可能显示播放控件。快进、快退和暂停不会调整计时。")
                 }
                 Section("关于精度") {
                     Text("应用每帧重新计算当前时间，不依靠累加定时器计数。支持三位毫秒、30/60 FPS，但系统合成、显示刷新、网络延迟仍会产生误差。")

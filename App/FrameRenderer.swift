@@ -65,12 +65,21 @@ final class FrameRenderer {
         let w = CGFloat(width), h = CGFloat(height)
         context.setFillColor(UIColor(red: 0.047, green: 0.059, blue: 0.071, alpha: 1).cgColor)
         context.fill(CGRect(x: 0, y: 0, width: w, height: h))
-        let value = Countdown.display(target: settings.target.timeIntervalSince1970, now: reading.epoch)
+        let rows = settings.mode.rows(now: reading.epoch, target: settings.target.timeIntervalSince1970,
+                                      zone: settings.timeZone)
         let highlight = UIColor(red: 1, green: 0.43, blue: 0.36, alpha: 1)
-        clockText(main: value.main, fraction: value.fraction, centerY: h / 2,
-                  available: w * 0.94, scale: settings.textScale,
-                  foreground: value.urgent ? highlight : UIColor(white: 0.97, alpha: 1),
-                  accent: value.urgent ? .white : settings.theme.uiColor)
+        let white = UIColor(white: 0.97, alpha: 1)
+        if let time = rows.clock {
+            clockText(main: time.main, fraction: time.fraction, centerY: rows.remaining == nil ? h / 2 : h * 0.31,
+                      available: w * 0.94, scale: settings.textScale, foreground: white, accent: settings.theme.uiColor)
+        }
+        if let value = rows.remaining {
+            let single = rows.clock == nil
+            clockText(main: value.main, fraction: value.fraction, centerY: single ? h / 2 : h * 0.73,
+                      available: single ? w * 0.94 : w * 0.68, scale: settings.textScale,
+                      foreground: value.urgent ? highlight : (single ? white : settings.theme.uiColor),
+                      accent: value.urgent ? .white : settings.theme.uiColor)
+        }
     }
     private func clockText(main: String, fraction: String, centerY: CGFloat, available: CGFloat,
                            scale: Double, foreground: UIColor, accent: UIColor) {

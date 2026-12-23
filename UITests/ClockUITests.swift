@@ -18,6 +18,11 @@ final class ClockUITests: XCTestCase {
     }
     func testEditTargetAndAdvancedSettings() {
         let app = launch()
+        let mode = app.segmentedControls["displayMode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        XCTAssertTrue(mode.buttons["当前时间"].isSelected)
+        XCTAssertFalse(app.buttons["editTarget"].exists)
+        mode.buttons["同时显示"].tap()
         let edit = app.buttons["editTarget"]
         for _ in 0..<3 { if edit.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(edit.waitForExistence(timeout: 3)); edit.tap()

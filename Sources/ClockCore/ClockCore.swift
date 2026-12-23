@@ -39,6 +39,23 @@ public struct ClockDigits: Equatable {
     public var fraction: String { String(format: ".%03d", milliseconds) }
 }
 
+/// Both rows use one calibrated reading, including the user's manual offset.
+public enum ClockDisplayMode: String, Codable, CaseIterable {
+    case clock, countdown, both
+
+    public func requiresNewTarget(target: Double, now: Double) -> Bool {
+        self == .countdown && target <= now
+    }
+
+    public func rows(now: Double, target: Double, zone: TimeZone)
+        -> (clock: ClockDigits?, remaining: (main: String, fraction: String, urgent: Bool)?) {
+        let clock = self == .countdown ? nil : ClockDigits(
+            epoch: now, secondsFromGMT: zone.secondsFromGMT(for: Date(timeIntervalSince1970: now)))
+        let remaining = self == .clock ? nil : Countdown.display(target: target, now: now)
+        return (clock, remaining)
+    }
+}
+
 public enum Countdown {
     /// Next local :00 or :30, including time zones with a fractional-hour offset.
     public static func nextHalfHour(after now: Date, in zone: TimeZone) -> Date {

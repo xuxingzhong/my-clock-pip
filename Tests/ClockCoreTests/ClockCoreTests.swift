@@ -12,6 +12,36 @@ final class ClockCoreTests: XCTestCase {
         XCTAssertEqual(ClockDigits(epoch: -0.001, secondsFromGMT: 0).fraction, ".999")
         XCTAssertEqual(ClockDigits(epoch: 0, secondsFromGMT: -18_000).main, "19:00:00")
     }
+    func testClockDoesNotNeedAFutureTarget() {
+        let mode = ClockDisplayMode.clock
+        let rows = mode.rows(now: 61.125, target: 0, zone: TimeZone(secondsFromGMT: 28800)!)
+        XCTAssertEqual(rows.clock?.main, "08:01:01")
+        XCTAssertEqual(rows.clock?.fraction, ".125")
+        XCTAssertNil(rows.remaining)
+        XCTAssertFalse(mode.requiresNewTarget(target: 0, now: 61.125))
+    }
+    func testBothRowsShareOneInstantAndKeepClockAfterExpiry() {
+        let mode = ClockDisplayMode.both
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let rows = mode.rows(now: 86399.875, target: 86400, zone: utc)
+        XCTAssertEqual(rows.clock?.main, "23:59:59")
+        XCTAssertEqual(rows.clock?.fraction, ".875")
+        XCTAssertEqual(rows.remaining?.fraction, ".125")
+        let after = mode.rows(now: 86401.25, target: 86400, zone: utc)
+        XCTAssertEqual(after.clock?.main, "00:00:01")
+        XCTAssertEqual(after.remaining?.main, "00:00")
+        XCTAssertEqual(after.remaining?.fraction, ".000")
+        XCTAssertFalse(mode.requiresNewTarget(target: 86400, now: 86401.25))
+    }
+    func testCountdownOnlyRetainsTargetValidation() {
+        let mode = ClockDisplayMode.countdown
+        let rows = mode.rows(now: 12.5, target: 15, zone: TimeZone(secondsFromGMT: 0)!)
+        XCTAssertNil(rows.clock)
+        XCTAssertEqual(rows.remaining?.main, "00:02")
+        XCTAssertEqual(rows.remaining?.fraction, ".500")
+        XCTAssertTrue(mode.requiresNewTarget(target: 15, now: 15))
+        XCTAssertFalse(mode.requiresNewTarget(target: 15, now: 14))
+    }
     func testCountdownDoesNotReachZeroEarly() {
         XCTAssertEqual(Countdown.milliseconds(target: 1, now: 0.9999), 1)
         XCTAssertEqual(Countdown.milliseconds(target: 1, now: 1), 0)

@@ -10,6 +10,12 @@ struct ClockSettings: Codable, Equatable {
     var offsetMilliseconds = 0
     var target = Countdown.nextHalfHour(after: Date(), in: TimeZone(identifier: "Asia/Shanghai")!)
     var keepAwake = true
+    // Optional on disk so Build 6 preferences still decode without losing the target or calibration settings.
+    private var savedMode: ClockDisplayMode?
+    var mode: ClockDisplayMode {
+        get { savedMode ?? .clock }
+        set { savedMode = newValue }
+    }
     var timeZone: TimeZone { beijingTime ? TimeZone(identifier: "Asia/Shanghai")! : .autoupdatingCurrent }
     var zoneLabel: String { beijingTime ? "北京时间" : "本地时间" }
     static let storageKey = "clock.preferences.v1"
@@ -19,10 +25,8 @@ struct ClockSettings: Codable, Equatable {
         settings.textScale = min(1.12, max(0.75, settings.textScale))
         settings.framesPerSecond = [30, 60].contains(settings.framesPerSecond) ? settings.framesPerSecond : 60
         settings.offsetMilliseconds = min(5000, max(-5000, settings.offsetMilliseconds))
-        // Older versions saved an unused target even when the clock toggle was off.
-        if let legacy = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           legacy["countdownEnabled"] as? Bool == false {
-            settings.target = Countdown.nextHalfHour(after: Date(), in: settings.timeZone)
+        if settings.savedMode == nil {
+            settings.mode = .clock
             settings.save()
         }
         return settings
@@ -33,6 +37,16 @@ struct ClockSettings: Codable, Equatable {
     }
 }
 
+extension ClockDisplayMode {
+    var title: String {
+        switch self {
+        case .clock: return "当前时间"
+        case .countdown: return "倒计时"
+        case .both: return "同时显示"
+        }
+    }
+}
+
 enum ClockLayout: String, Codable, CaseIterable, Identifiable {
     case strip, card
     var id: String { rawValue }
@@ -40,7 +54,6 @@ enum ClockLayout: String, Codable, CaseIterable, Identifiable {
     var title: String { self == .strip ? "紧凑  2:1" : "更窄  8:5" }
     var width: Int { self == .strip ? 800 : 640 }
     var height: Int { 400 }
-    var preferredSize: CGSize { CGSize(width: CGFloat(width) / 5, height: CGFloat(height) / 5) }
     var aspectRatio: CGFloat { CGFloat(width) / CGFloat(height) }
 }
 

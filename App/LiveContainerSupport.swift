@@ -80,6 +80,7 @@ private struct LiveContainerHome: View {
                     ScrollView {
                         VStack(spacing: 18) {
                             header
+                            ClockModePicker(mode: $model.settings.mode)
                             preview
                             syncCard
                             settingsCard
@@ -128,8 +129,8 @@ private struct LiveContainerHome: View {
                 .aspectRatio(model.settings.layout.aspectRatio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(accent.opacity(0.20), lineWidth: 1))
-                .accessibilityLabel("LiveContainer 毫秒倒计时预览")
-            Text("这里不再调用 guest App 自己的 PiP。进入倒计时画面后，用 LiveContainer 的 Multitask / PiP 把整个窗口悬浮出去。")
+                .accessibilityLabel("LiveContainer 悬浮预览")
+            Text("这里不再调用 guest App 自己的 PiP。进入悬浮画面后，用 LiveContainer 的 Multitask / PiP 把整个窗口悬浮出去。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -161,10 +162,12 @@ private struct LiveContainerHome: View {
 
     private var settingsCard: some View {
         VStack(spacing: 0) {
-            Button { showTarget = true } label: {
-                row(icon: "flag.checkered", title: "开抢时间与倒计时", subtitle: "修改目标")
+            if model.settings.mode != .clock {
+                Button { showTarget = true } label: {
+                    row(icon: "flag.checkered", title: "开抢时间与倒计时", subtitle: "修改目标")
+                }
+                Divider().padding(.leading, 48)
             }
-            Divider().padding(.leading, 48)
             Button { showAdvanced = true } label: {
                 row(icon: "slider.horizontal.3", title: "时间、偏移与刷新率", subtitle: "\(model.settings.framesPerSecond) FPS")
             }
@@ -288,11 +291,11 @@ private struct LiveContainerHelp: View {
         NavigationStack {
             List {
                 Section("为什么要这个模式") {
-                    Text("LiveContainer 中的 guest App 不是独立安装进程。悬刻不再从 guest 内部启动第二个系统 PiP，而是把倒计时留在 guest 窗口里，交给 LiveContainer 自己的 Multitask PiP 悬浮。")
+                    Text("LiveContainer 中的 guest App 不是独立安装进程。悬刻不再从 guest 内部启动第二个系统 PiP，而是把预览留在 guest 窗口里，交给 LiveContainer 自己的 Multitask PiP 悬浮。")
                 }
                 Section("推荐步骤") {
                     Label("在 LiveContainer 中用 Multitask 打开悬刻。", systemImage: "1.circle")
-                    Label("在悬刻里校时、设好倒计时，点“进入 LiveContainer 悬浮画面”。", systemImage: "2.circle")
+                    Label("在悬刻里选择显示内容并校时，点“进入 LiveContainer 悬浮画面”。", systemImage: "2.circle")
                     Label("等控制提示自动隐藏，再使用 LiveContainer 窗口的 PiP。", systemImage: "3.circle")
                     Label("进入购物 App 后，用 iOS 双指手势调节悬浮窗大小。", systemImage: "4.circle")
                 }

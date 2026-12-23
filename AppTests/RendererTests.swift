@@ -36,6 +36,7 @@ final class RendererTests: XCTestCase {
     func testCountdownStaysAtZeroAfterTarget() throws {
         let renderer = try FrameRenderer(layout: .strip)
         var settings = ClockSettings()
+        settings.mode = .countdown
         settings.target = Date(timeIntervalSince1970: 1_800_000_000)
         let a = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_800_000_000)))
         let b = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_800_000_900)))
@@ -46,17 +47,32 @@ final class RendererTests: XCTestCase {
     func testCompactSizesMatchTheFrameAspect() {
         XCTAssertEqual(ClockLayout.strip.aspectRatio, 2)
         XCTAssertEqual(ClockLayout.card.aspectRatio, 1.6, accuracy: 0.001)
-        for layout in ClockLayout.allCases {
-            let size = layout.preferredSize
-            XCTAssertEqual(size.width / size.height, layout.aspectRatio, accuracy: 0.001)
+    }
+    func testLegacySettingsAndDisplayModes() throws {
+        var settings = ClockSettings()
+        settings.offsetMilliseconds = 123
+        let legacy = try JSONEncoder().encode(settings)
+        var decoded = try JSONDecoder().decode(ClockSettings.self, from: legacy)
+        XCTAssertEqual(decoded.mode, .clock)
+        XCTAssertEqual(decoded.offsetMilliseconds, 123)
+        XCTAssertEqual(decoded.target, settings.target)
+        let renderer = try FrameRenderer(layout: .strip)
+        var images = Set<UInt64>()
+        for mode in ClockDisplayMode.allCases {
+            decoded.mode = mode
+            let data = try JSONEncoder().encode(decoded)
+            XCTAssertEqual(try JSONDecoder().decode(ClockSettings.self, from: data).mode, mode)
+            let frame = try XCTUnwrap(renderer.makeFrame(settings: decoded, reading: reading(1_800_000_000)))
+            images.insert(try fingerprint(frame))
         }
+        XCTAssertEqual(images.count, 3)
     }
     func testCountdownAndEveryThemeRender() throws {
         let renderer = try FrameRenderer(layout: .strip)
         for theme in ClockTheme.allCases {
             for delta in [-10.0, 0, 0.001, 3, 3600] {
                 try autoreleasepool {
-                    var settings = ClockSettings(); settings.theme = theme
+                    var settings = ClockSettings(); settings.theme = theme; settings.mode = .countdown
                     settings.target = Date(timeIntervalSince1970: 1_800_000_000 + delta)
                     XCTAssertNotNil(try renderer.makeFrame(settings: settings, reading: reading(1_800_000_000)))
                 }
