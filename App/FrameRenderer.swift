@@ -25,7 +25,7 @@ final class FrameRenderer {
         guard status == kCVReturnSuccess, let pool else { throw RenderError.pool }
         self.pool = pool
     }
-    func makeFrame(settings: ClockSettings, reading: ClockReading, paused: Bool) throws -> CMSampleBuffer? {
+    func makeFrame(settings: ClockSettings, reading: ClockReading) throws -> CMSampleBuffer? {
         var buffer: CVPixelBuffer?
         let result = CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(kCFAllocatorDefault, pool,
             [kCVPixelBufferPoolAllocationThresholdKey as String: 6] as CFDictionary, &buffer)
@@ -41,7 +41,7 @@ final class FrameRenderer {
         }
         context.translateBy(x: 0, y: CGFloat(height)); context.scaleBy(x: 1, y: -1)
         UIGraphicsPushContext(context)
-        paint(context, settings: settings, reading: reading, paused: paused)
+        paint(context, settings: settings, reading: reading)
         UIGraphicsPopContext()
         if format == nil {
             guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer,
@@ -61,67 +61,29 @@ final class FrameRenderer {
         }
         return sample
     }
-    private func paint(_ context: CGContext, settings: ClockSettings, reading: ClockReading, paused: Bool) {
+    private func paint(_ context: CGContext, settings: ClockSettings, reading: ClockReading) {
         let w = CGFloat(width), h = CGFloat(height)
-        let foreground = UIColor(white: 0.96, alpha: 1)
-        let secondary = UIColor(white: 0.57, alpha: 1)
-        let accent = settings.theme.uiColor
         context.setFillColor(UIColor(red: 0.047, green: 0.059, blue: 0.071, alpha: 1).cgColor)
         context.fill(CGRect(x: 0, y: 0, width: w, height: h))
-        let source = reading.source + (settings.offsetMilliseconds == 0 ? "" : " · 手动偏移")
-        text(settings.zoneLabel + "  /  " + source, rect: CGRect(x: 38, y: 26, width: w - 76, height: 36),
-             size: 25, color: reading.network ? accent : secondary, alignment: .left)
-        if paused {
-            text("已暂停", rect: CGRect(x: 38, y: h * 0.30, width: w - 76, height: h * 0.35), size: 100, color: foreground)
-            text("点画中画的播放按钮，恢复实时计时", rect: CGRect(x: 38, y: h * 0.74, width: w - 76, height: 52), size: 32, color: accent)
-            return
-        }
-        let date = Date(timeIntervalSince1970: reading.epoch)
-        let digits = ClockDigits(epoch: reading.epoch, secondsFromGMT: settings.timeZone.secondsFromGMT(for: date))
-        clockText(main: digits.main, fraction: digits.fraction, centerY: h * 0.43,
-                  available: w - 70, scale: settings.textScale, foreground: foreground, accent: accent)
-        if settings.countdownEnabled {
-            let remaining = settings.target.timeIntervalSince1970 - reading.epoch
-            let reached = remaining <= 0
-            let label: String
-            if reached {
-                label = remaining > -5 ? "时间到  ·  现在出发" : "已开始  +" + Countdown.text(milliseconds: Int64(-remaining * 1000))
-            } else {
-                label = "距开抢  " + Countdown.text(milliseconds: Countdown.milliseconds(target: settings.target.timeIntervalSince1970, now: reading.epoch))
-            }
-            let urgent = remaining <= 10 && remaining > -5
-            let color = urgent ? UIColor(red: 1, green: 0.52, blue: 0.44, alpha: 1) : accent
-            let rect = CGRect(x: 38, y: h * 0.72, width: w - 76, height: h * 0.17)
-            context.setFillColor(color.withAlphaComponent(urgent ? 0.17 : 0.08).cgColor)
-            context.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 20).cgPath); context.fillPath()
-            text(label, rect: rect.insetBy(dx: 12, dy: 10), size: settings.layout == .strip ? 39 : 47, color: color)
-        } else {
-            text("让每一刻，刚刚好。", rect: CGRect(x: 38, y: h * 0.74, width: w - 76, height: 50), size: 31, color: secondary)
-        }
-        let track = CGRect(x: 40, y: h - 17, width: w - 80, height: 5)
-        context.setFillColor(accent.withAlphaComponent(0.10).cgColor); context.fill(track)
-        context.setFillColor(accent.cgColor)
-        context.fill(CGRect(x: track.minX, y: track.minY, width: track.width * CGFloat(digits.milliseconds) / 1000, height: track.height))
+        let value = Countdown.display(target: settings.target.timeIntervalSince1970, now: reading.epoch)
+        let highlight = UIColor(red: 1, green: 0.43, blue: 0.36, alpha: 1)
+        clockText(main: value.main, fraction: value.fraction, centerY: h / 2,
+                  available: w * 0.94, scale: settings.textScale,
+                  foreground: value.urgent ? highlight : UIColor(white: 0.97, alpha: 1),
+                  accent: value.urgent ? .white : settings.theme.uiColor)
     }
     private func clockText(main: String, fraction: String, centerY: CGFloat, available: CGFloat,
                            scale: Double, foreground: UIColor, accent: UIColor) {
-        var size = 124 * CGFloat(scale)
+        var size = CGFloat(height) * 0.49
         func make(_ value: String, _ size: CGFloat, _ color: UIColor) -> NSAttributedString {
             NSAttributedString(string: value, attributes: [.font: UIFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold), .foregroundColor: color])
         }
         let natural = make(main, size, foreground).size().width + make(fraction, size * 0.68, accent).size().width + 5
-        size *= min(1, available / natural)
+        size *= min(1, available / natural) * min(1, CGFloat(scale) / 1.12)
         let a = make(main, size, foreground), b = make(fraction, size * 0.68, accent)
         let x = (CGFloat(width) - a.size().width - b.size().width - 5) / 2
         let top = centerY - a.size().height / 2
         a.draw(at: CGPoint(x: x, y: top))
         b.draw(at: CGPoint(x: x + a.size().width + 5, y: top + (a.size().height - b.size().height) * 0.78))
-    }
-    private func text(_ value: String, rect: CGRect, size: CGFloat, color: UIColor, alignment: NSTextAlignment = .center) {
-        let font = UIFont.monospacedDigitSystemFont(ofSize: size, weight: .medium)
-        let natural = (value as NSString).size(withAttributes: [.font: font]).width
-        let adjusted = UIFont.monospacedDigitSystemFont(ofSize: size * min(1, rect.width / max(1, natural)), weight: .medium)
-        let paragraph = NSMutableParagraphStyle(); paragraph.alignment = alignment
-        (value as NSString).draw(in: rect, withAttributes: [.font: adjusted, .foregroundColor: color, .paragraphStyle: paragraph])
     }
 }

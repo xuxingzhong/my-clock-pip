@@ -19,6 +19,28 @@ final class ClockCoreTests: XCTestCase {
         XCTAssertEqual(Countdown.text(milliseconds: 3_661_234), "01:01:01.234")
         XCTAssertEqual(Countdown.text(milliseconds: 60_001), "01:00.001")
     }
+    func testCompactCountdownAndHighlightBoundary() {
+        let hour = Countdown.display(target: 3700, now: 100)
+        XCTAssertEqual(hour.main, "01:00:00")
+        XCTAssertEqual(hour.fraction, ".000")
+        XCTAssertFalse(Countdown.display(target: 111, now: 100).urgent)
+        XCTAssertTrue(Countdown.display(target: 110, now: 100).urgent)
+        let end = Countdown.display(target: 100, now: 100.25)
+        XCTAssertEqual(end.main + end.fraction, "00:00.000")
+        let last = Countdown.display(target: 100, now: 99.9999)
+        XCTAssertEqual(last.main + last.fraction, "00:00.001")
+    }
+
+    func testNextHalfHourInLocalTime() {
+        let utc = TimeZone(secondsFromGMT: 0)!
+        func next(_ epoch: Double, _ zone: TimeZone) -> Double {
+            Countdown.nextHalfHour(after: Date(timeIntervalSince1970: epoch), in: zone).timeIntervalSince1970
+        }
+        XCTAssertEqual(next(1799.875, utc), 1800)
+        XCTAssertEqual(next(1800, utc), 3600)
+        XCTAssertEqual(next(86399, utc), 86400)
+        XCTAssertEqual(next(0, TimeZone(secondsFromGMT: 20700)!), 900)
+    }
     private let base = 1_800_000_000.0
     private func reply(at time: Double? = nil) -> ([UInt8], [UInt8], Double) {
         let t = time ?? base

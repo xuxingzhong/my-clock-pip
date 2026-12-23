@@ -40,6 +40,20 @@ public struct ClockDigits: Equatable {
 }
 
 public enum Countdown {
+    /// Next local :00 or :30, including time zones with a fractional-hour offset.
+    public static func nextHalfHour(after now: Date, in zone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let minute = calendar.component(.minute, from: now)
+        let start = calendar.dateInterval(of: .minute, for: now)?.start ?? now
+        return start.addingTimeInterval(Double(30 - minute % 30) * 60)
+    }
+    public static func display(target: Double, now: Double) -> (main: String, fraction: String, urgent: Bool) {
+        let ms = milliseconds(target: target, now: now)
+        let value = text(milliseconds: ms)
+        return (String(value.dropLast(4)), String(value.suffix(4)), ms <= 10_000)
+    }
+
     /// Ceil before the deadline: never announce zero early.
     public static func milliseconds(target: Double, now: Double) -> Int64 {
         Int64(ceil(max(0, target - now) * 1000))

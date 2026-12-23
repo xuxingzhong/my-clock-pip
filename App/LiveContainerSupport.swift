@@ -128,8 +128,8 @@ private struct LiveContainerHome: View {
                 .aspectRatio(model.settings.layout.aspectRatio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(accent.opacity(0.20), lineWidth: 1))
-                .accessibilityLabel("LiveContainer 毫秒时钟预览")
-            Text("这里不再调用 guest App 自己的 PiP。进入纯时钟画面后，用 LiveContainer 的 Multitask / PiP 把整个窗口悬浮出去。")
+                .accessibilityLabel("LiveContainer 毫秒倒计时预览")
+            Text("这里不再调用 guest App 自己的 PiP。进入倒计时画面后，用 LiveContainer 的 Multitask / PiP 把整个窗口悬浮出去。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -162,7 +162,7 @@ private struct LiveContainerHome: View {
     private var settingsCard: some View {
         VStack(spacing: 0) {
             Button { showTarget = true } label: {
-                row(icon: "flag.checkered", title: "开抢时间与倒计时", subtitle: model.settings.countdownEnabled ? "已启用" : "未启用")
+                row(icon: "flag.checkered", title: "开抢时间与倒计时", subtitle: "修改目标")
             }
             Divider().padding(.leading, 48)
             Button { showAdvanced = true } label: {
@@ -288,7 +288,7 @@ private struct LiveContainerHelp: View {
         NavigationStack {
             List {
                 Section("为什么要这个模式") {
-                    Text("LiveContainer 中的 guest App 不是独立安装进程。悬刻不再从 guest 内部启动第二个系统 PiP，而是把实时钟面留在 guest 窗口里，交给 LiveContainer 自己的 Multitask PiP 悬浮。")
+                    Text("LiveContainer 中的 guest App 不是独立安装进程。悬刻不再从 guest 内部启动第二个系统 PiP，而是把倒计时留在 guest 窗口里，交给 LiveContainer 自己的 Multitask PiP 悬浮。")
                 }
                 Section("推荐步骤") {
                     Label("在 LiveContainer 中用 Multitask 打开悬刻。", systemImage: "1.circle")

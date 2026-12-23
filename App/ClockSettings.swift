@@ -8,8 +8,7 @@ struct ClockSettings: Codable, Equatable {
     var beijingTime = true
     var networkTime = true
     var offsetMilliseconds = 0
-    var countdownEnabled = false
-    var target = Date(timeIntervalSince1970: (floor(Date().timeIntervalSince1970 / 60) + 1) * 60)
+    var target = Countdown.nextHalfHour(after: Date(), in: TimeZone(identifier: "Asia/Shanghai")!)
     var keepAwake = true
     var timeZone: TimeZone { beijingTime ? TimeZone(identifier: "Asia/Shanghai")! : .autoupdatingCurrent }
     var zoneLabel: String { beijingTime ? "北京时间" : "本地时间" }
@@ -20,6 +19,12 @@ struct ClockSettings: Codable, Equatable {
         settings.textScale = min(1.12, max(0.75, settings.textScale))
         settings.framesPerSecond = [30, 60].contains(settings.framesPerSecond) ? settings.framesPerSecond : 60
         settings.offsetMilliseconds = min(5000, max(-5000, settings.offsetMilliseconds))
+        // Older versions saved an unused target even when the clock toggle was off.
+        if let legacy = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           legacy["countdownEnabled"] as? Bool == false {
+            settings.target = Countdown.nextHalfHour(after: Date(), in: settings.timeZone)
+            settings.save()
+        }
         return settings
     }
     func save() {
@@ -31,9 +36,11 @@ struct ClockSettings: Codable, Equatable {
 enum ClockLayout: String, Codable, CaseIterable, Identifiable {
     case strip, card
     var id: String { rawValue }
-    var title: String { self == .strip ? "横条" : "卡片" }
-    var width: Int { 960 }
-    var height: Int { self == .strip ? 400 : 540 }
+    // Keep the persisted case names so existing installations also get the narrower layout.
+    var title: String { self == .strip ? "紧凑  2:1" : "更窄  8:5" }
+    var width: Int { self == .strip ? 800 : 640 }
+    var height: Int { 400 }
+    var preferredSize: CGSize { CGSize(width: CGFloat(width) / 5, height: CGFloat(height) / 5) }
     var aspectRatio: CGFloat { CGFloat(width) / CGFloat(height) }
 }
 

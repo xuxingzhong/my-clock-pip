@@ -60,8 +60,8 @@ struct ClockHome: View {
                     VStack(spacing: 22) {
                         header
                         preview.id("preview")
-                        syncCard
                         targetCard
+                        syncCard
                         appearanceCard
                         Button { showAdvanced = true } label: {
                             HStack {
@@ -70,14 +70,17 @@ struct ClockHome: View {
                                 Image(systemName: "chevron.right").font(.caption.bold())
                             }.padding(20).background(surface, in: RoundedRectangle(cornerRadius: 22))
                         }.buttonStyle(.plain).accessibilityIdentifier("advanced")
-                        Text("只做时钟，不代替点击。开抢时间以平台服务器为准。")
-                            .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.bottom, 12)
                     }
                     .padding(.horizontal, 20).padding(.top, 16)
                     .frame(maxWidth: 650).frame(maxWidth: .infinity)
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     PiPButton(pip: model.pip, accent: accent) {
+                        let now = model.pip.clock.reading(network: model.settings.networkTime, offsetMilliseconds: model.settings.offsetMilliseconds).epoch
+                        guard model.settings.target.timeIntervalSince1970 > now else {
+                            showTarget = true
+                            return
+                        }
                         scroll.scrollTo("preview", anchor: .top)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.pip.start() }
                     }
@@ -95,7 +98,6 @@ struct ClockHome: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("悬刻").font(.system(size: 32, weight: .bold, design: .rounded)).tracking(3)
-                Text("EVERY MOMENT MATTERS").font(.system(size: 9, weight: .semibold, design: .monospaced)).tracking(2.3).foregroundStyle(.secondary)
             }
             Spacer()
             Button { showHelp = true } label: {
@@ -107,15 +109,15 @@ struct ClockHome: View {
     private var preview: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                HStack(spacing: 6) { Circle().fill(accent).frame(width: 5, height: 5); Text("实时预览") }
+                HStack(spacing: 6) { Circle().fill(accent).frame(width: 5, height: 5); Text("剩余时间") }
                 Spacer()
-                Text("HH:MM:SS.mmm").font(.system(.caption, design: .monospaced))
+                Text("最后 10 秒高亮")
             }.font(.caption).foregroundStyle(.secondary)
             ClockPreview(pip: model.pip)
                 .aspectRatio(model.settings.layout.aspectRatio, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(accent.opacity(0.20), lineWidth: 1))
-                .accessibilityLabel("毫秒时钟实时预览")
+                .accessibilityLabel("毫秒倒计时实时预览")
             Label("悬浮后双指捏合缩放，拖动到屏幕角落", systemImage: "hand.pinch")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -149,13 +151,13 @@ struct ClockHome: View {
             HStack {
                 Label("开抢倒计时", systemImage: "flag.checkered").font(.subheadline.weight(.semibold))
                 Spacer()
-                Toggle("开抢倒计时", isOn: $model.settings.countdownEnabled).labelsHidden().accessibilityIdentifier("countdownToggle")
+                Text(model.settings.zoneLabel).font(.caption).foregroundStyle(.secondary)
             }
             Button { showTarget = true } label: {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(targetDescription).font(.system(size: 23, weight: .semibold, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.65)
-                        Text(model.settings.zoneLabel + " · 点此修改日期、时分秒和毫秒").font(.caption2).foregroundStyle(.secondary)
+                        Text("点此修改日期、时分秒和毫秒").font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "pencil").foregroundStyle(accent)
@@ -163,9 +165,8 @@ struct ClockHome: View {
             }.buttonStyle(.plain).accessibilityIdentifier("editTarget")
             HStack(spacing: 10) {
                 quickTarget("下一分钟", interval: 60)
+                quickTarget("下个半小时", interval: 1800)
                 quickTarget("下个整点", interval: 3600)
-                Spacer()
-                Text("最后 10 秒高亮").font(.caption2).foregroundStyle(.secondary)
             }
         }.padding(20).background(surface, in: RoundedRectangle(cornerRadius: 22))
     }
@@ -177,11 +178,12 @@ struct ClockHome: View {
     private func quickTarget(_ label: String, interval: Double) -> some View {
         Button(label) {
             let now = model.pip.clock.reading(network: model.settings.networkTime, offsetMilliseconds: model.settings.offsetMilliseconds).epoch
-            if interval == 3600 {
+            if interval == 1800 {
+                model.settings.target = Countdown.nextHalfHour(after: Date(timeIntervalSince1970: now), in: model.settings.timeZone)
+            } else if interval == 3600 {
                 var calendar = Calendar(identifier: .gregorian); calendar.timeZone = model.settings.timeZone
                 model.settings.target = calendar.dateInterval(of: .hour, for: Date(timeIntervalSince1970: now))!.end
             } else { model.settings.target = Date(timeIntervalSince1970: (floor(now / interval) + 1) * interval) }
-            model.settings.countdownEnabled = true
         }.font(.caption).buttonStyle(.bordered)
     }
     private var appearanceCard: some View {
@@ -209,7 +211,7 @@ struct ClockHome: View {
                     Text("\(Int(model.settings.textScale * 100))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 Slider(value: $model.settings.textScale, in: 0.75...1.12, step: 0.01).accessibilityLabel("数字大小")
-                Text("此处调整内容字号。悬浮窗本身的大小在画中画中双指缩放。")
+                Text("字号只调整数字大小。双指捏合缩小悬浮窗，最小尺寸由 iOS 决定。")
                     .font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
         }.padding(20).background(surface, in: RoundedRectangle(cornerRadius: 22))
@@ -244,9 +246,9 @@ private struct PiPButton: View {
     }
     private var title: String {
         switch pip.state {
-        case .ready: return "开启悬浮时钟"
+        case .ready: return "开启悬浮倒计时"
         case .starting: return "正在准备画中画…"
-        case .active: return "关闭悬浮时钟"
+        case .active: return "关闭悬浮倒计时"
         case .stopping: return "正在关闭…"
         case .unsupported: return "此设备不支持画中画"
         }
@@ -273,7 +275,7 @@ struct TargetSheet: View {
                     }
                 }
                 Section {
-                    Text("保存后自动启用倒计时。到点后显示“时间到”，不会自动跳到明天。过去的时间会显示已开始。")
+                    Text("到点后停在 00:00.000。重新选择一个未来的时间即可再次倒计时。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -292,7 +294,6 @@ struct TargetSheet: View {
     private func save() {
         let minute = floor(date.timeIntervalSince1970 / 60) * 60
         settings.target = Date(timeIntervalSince1970: minute + Double(seconds) + Double(min(999, max(0, milliseconds))) / 1000)
-        settings.countdownEnabled = true
     }
 }
 
@@ -352,19 +353,19 @@ struct HelpSheet: View {
             List {
                 Section("三步开始") {
                     Label("按需点“立即校时”，设定开抢时间。", systemImage: "1.circle")
-                    Label("点“开启悬浮时钟”，等待小窗出现。", systemImage: "2.circle")
+                    Label("点“开启悬浮倒计时”，等待小窗出现。", systemImage: "2.circle")
                     Label("切换到购物 App，双指捏合小窗缩放。", systemImage: "3.circle")
                 }
                 Section("大小与位置") {
                     Text("双指张开放大、捏合缩小；拖动到其他角落，拖向屏幕边缘可暂时隐藏。最小/最大尺寸与位置由 iOS 决定，不能像桌面窗口一样任意拉伸。")
-                    Text("主页“数字大小”只改变字号；“横条/卡片”改变画面比例。系统播放控制按钮会在轻点小窗时显示，不能通过公开 API 全部移除。")
+                    Text("默认比例为 2:1。如需再收窄，选择“更窄 8:5”后重新开启。数字大小只改变字号。")
                 }
                 Section("关于精度") {
                     Text("应用每帧重新计算当前时间，不依靠累加定时器计数。支持三位毫秒、30/60 FPS，但系统合成、显示刷新、网络延迟仍会产生误差。")
                     Text("校时使用 SNTP，多源交叉检查。估计不确定度不含屏幕/画中画延迟，也不保证购物平台服务器与标准时间一致。SNTP 未加密认证，不适用于安全敏感的对时。")
                 }
-                Section("后台与暂停") {
-                    Text("悬浮期间不要强制退出本应用。来电、锁屏、系统资源限制或其他视频开启画中画可能中断时钟。暂停时显示“已暂停”，不会让旧时间冒充实时读数。")
+                Section("后台运行") {
+                    Text("悬浮期间不要强制退出本应用。来电、锁屏、系统资源限制或其他视频开启画中画可能中断悬浮显示。重新开启时会按目标时间重新计算剩余时间。")
                     Text("本应用不录屏、不使用相机或麦克风。只有手动校时时访问三个公共时间服务器；设置保存在本机，不包含广告、统计或购买自动化。")
                 }
             }.navigationTitle("使用说明").navigationBarTitleDisplayMode(.inline)

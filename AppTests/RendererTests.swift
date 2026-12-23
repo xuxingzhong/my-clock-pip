@@ -10,7 +10,7 @@ final class RendererTests: XCTestCase {
         for layout in ClockLayout.allCases {
             let renderer = try FrameRenderer(layout: layout)
             var settings = ClockSettings(); settings.layout = layout
-            let frame = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_800_000_000), paused: false))
+            let frame = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_800_000_000)))
             let image = try XCTUnwrap(CMSampleBufferGetImageBuffer(frame))
             XCTAssertEqual(CVPixelBufferGetWidth(image), layout.width)
             XCTAssertEqual(CVPixelBufferGetHeight(image), layout.height)
@@ -27,26 +27,38 @@ final class RendererTests: XCTestCase {
     }
     func testMillisecondsActuallyChangeRenderedPixels() throws {
         let renderer = try FrameRenderer(layout: .strip)
-        let a = try XCTUnwrap(renderer.makeFrame(settings: ClockSettings(), reading: reading(1_800_000_000.123), paused: false))
-        let b = try XCTUnwrap(renderer.makeFrame(settings: ClockSettings(), reading: reading(1_800_000_000.789), paused: false))
+        var settings = ClockSettings()
+        settings.target = Date(timeIntervalSince1970: 1_800_000_001)
+        let a = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_800_000_000.123)))
+        let b = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_800_000_000.789)))
         XCTAssertNotEqual(try fingerprint(a), try fingerprint(b))
     }
-    func testPausedFrameHidesTheTimestamp() throws {
+    func testCountdownStaysAtZeroAfterTarget() throws {
         let renderer = try FrameRenderer(layout: .strip)
-        let a = try XCTUnwrap(renderer.makeFrame(settings: ClockSettings(), reading: reading(1_800_000_000), paused: true))
-        let b = try XCTUnwrap(renderer.makeFrame(settings: ClockSettings(), reading: reading(1_800_000_900), paused: true))
+        var settings = ClockSettings()
+        settings.target = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_800_000_000)))
+        let b = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_800_000_900)))
         XCTAssertEqual(try fingerprint(a), try fingerprint(b))
-        let live = try XCTUnwrap(renderer.makeFrame(settings: ClockSettings(), reading: reading(1_800_000_000), paused: false))
+        let live = try XCTUnwrap(renderer.makeFrame(settings: settings, reading: reading(1_799_999_999)))
         XCTAssertNotEqual(try fingerprint(a), try fingerprint(live))
+    }
+    func testCompactSizesMatchTheFrameAspect() {
+        XCTAssertEqual(ClockLayout.strip.aspectRatio, 2)
+        XCTAssertEqual(ClockLayout.card.aspectRatio, 1.6, accuracy: 0.001)
+        for layout in ClockLayout.allCases {
+            let size = layout.preferredSize
+            XCTAssertEqual(size.width / size.height, layout.aspectRatio, accuracy: 0.001)
+        }
     }
     func testCountdownAndEveryThemeRender() throws {
         let renderer = try FrameRenderer(layout: .strip)
         for theme in ClockTheme.allCases {
             for delta in [-10.0, 0, 0.001, 3, 3600] {
                 try autoreleasepool {
-                    var settings = ClockSettings(); settings.theme = theme; settings.countdownEnabled = true
+                    var settings = ClockSettings(); settings.theme = theme
                     settings.target = Date(timeIntervalSince1970: 1_800_000_000 + delta)
-                    XCTAssertNotNil(try renderer.makeFrame(settings: settings, reading: reading(1_800_000_000), paused: false))
+                    XCTAssertNotNil(try renderer.makeFrame(settings: settings, reading: reading(1_800_000_000)))
                 }
             }
         }
@@ -55,9 +67,9 @@ final class RendererTests: XCTestCase {
         let renderer = try FrameRenderer(layout: .strip)
         var held: [CMSampleBuffer] = []
         for _ in 0..<6 {
-            held.append(try XCTUnwrap(renderer.makeFrame(settings: ClockSettings(), reading: reading(10), paused: false)))
+            held.append(try XCTUnwrap(renderer.makeFrame(settings: ClockSettings(), reading: reading(10))))
         }
-        XCTAssertNil(try renderer.makeFrame(settings: ClockSettings(), reading: reading(11), paused: false))
+        XCTAssertNil(try renderer.makeFrame(settings: ClockSettings(), reading: reading(11)))
         XCTAssertEqual(held.count, 6)
     }
 }
